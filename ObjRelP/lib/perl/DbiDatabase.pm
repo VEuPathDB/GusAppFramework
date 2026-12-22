@@ -134,6 +134,11 @@ sub getExitIfAttNotRetrieved { my $self = shift; return $self->{exitIfAttNotRetr
 sub setPrintErrIfAttNotRetrieved { my($self,$val) = @_; $self->{printErrIfAttNotRetrieved} = $val; }
 sub getPrintErrIfAttNotRetrieved { my $self = shift; return $self->{printErrIfAttNotRetrieved}; }
 
+# When on, getSubstrFromClob keeps the last CLOB it read in memory and takes substrings from it.
+# Only for callers that read one long CLOB many times and do not change it.
+sub setCacheLastClob { my($self,$val) = @_; $self->{cacheLastClob} = $val; delete $self->{lastClob}; }
+sub getCacheLastClob { my $self = shift; return $self->{cacheLastClob}; }
+
 sub setDSN { 
   my ($self,$dsn) = @_;
   if ($dsn) {

@@ -475,6 +475,13 @@ sub run {
 
   my $doNotSubmit = $self->getArg('doNotSubmit');
 
+  # substr in the database reads a chromosome from its start for every exon
+  $self->getDb()->setCacheLastClob(1);
+
+  # foreign key checks planned while the feature tables are empty would otherwise scan them for the whole run
+  my $dbh = $self->getDb()->getDbHandle();
+  $dbh->do("SET plan_cache_mode = force_custom_plan") if $dbh->get_info(17) =~ /PostgreSQL/i;
+
   foreach my $inputFile (@inputFiles) {
     $self->{fileFeatureCount} = 0;
     $self->{fileFeatureTreeCount} = 0;

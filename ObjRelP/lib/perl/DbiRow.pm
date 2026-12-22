@@ -136,6 +136,9 @@ sub getSubstrFromClob {
 
   if(!$self->{'didNotRetrieve'}->{$att} && $self->get($att)){
     $string = substr($self->get($att),$start - 1,$length);
+  }elsif($self->getDatabase()->getCacheLastClob() && $start >= 1 && $length > 0){
+    my $clob = $self->_getLastClob($att);
+    $string = substr($$clob,$start - 1,$length) if $start <= length($$clob);
   }else{
     my $stmt = $self->getTable()->getCachedStatement('clobSubstr',$att);
     if (!$stmt) {
@@ -165,6 +168,30 @@ sub getSubstrFromClob {
     }
   }
   return $string;
+}
+
+#-----------------------------------------------------------
+# _getLastClob - reference to this row's whole CLOB, replacing the
+#                one cached on the database if it is another row's.
+#-----------------------------------------------------------
+sub _getLastClob {
+  my ($self,$att) = @_;
+  my $db = $self->getDatabase();
+  my $table = $self->getTable();
+  my $key = join("\t", $table->getOracleTableName(), $att, $self->getId());
+
+  if (!$db->{lastClob} || $db->{lastClob}->{key} ne $key) {
+    delete $db->{lastClob};     # free the old value before reading the next
+    my $pkatts = $table->getPrimaryKeyAttributes();
+    my $stmt = $self->getDbHandle()->prepare("select $att from " . $table->getOracleTableName() . " where $pkatts->[0] = ?");
+    $stmt->execute($self->getId());
+    my ($value) = $stmt->fetchrow_array();
+    $stmt->finish();
+    $value = "" unless defined $value;
+    utf8::downgrade($value,1);  # keeps substr constant-time on ASCII sequence
+    $db->{lastClob} = { key => $key, value => \$value };
+  }
+  return $db->{lastClob}->{value};
 }
 
 #-----------------------------------------------------------
