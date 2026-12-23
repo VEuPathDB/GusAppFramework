@@ -475,9 +475,6 @@ sub run {
 
   my $doNotSubmit = $self->getArg('doNotSubmit');
 
-  # substr in the database reads a chromosome from its start for every exon
-  $self->getDb()->setCacheLastClob(1);
-
   # foreign key checks planned while the feature tables are empty would otherwise scan them for the whole run
   my $dbh = $self->getDb()->getDbHandle();
   $dbh->do("SET plan_cache_mode = force_custom_plan") if $dbh->get_info(17) =~ /PostgreSQL/i;
@@ -1007,9 +1004,22 @@ sub addKeywords {
 
 sub processFeatureTrees {
   my ($self, $bioperlSeq, $naSequenceId, $dbRlsId, $btFh, $isPredicted, $doNotSubmit, $postprocessDir, $postprocessDirective) = @_;
-  
+
+  # getFeatureSequence finds this object in the db cache, so exons are not read from the database one by one.
+  # There is no id when doNotSubmit is set and the sequence comes from the input file.
+  my $genomicSeq;
+  if ($naSequenceId) {
+    $self->undefPointerCache();
+    $genomicSeq = GUS::Model::DoTS::NASequence->new({ na_sequence_id => $naSequenceId });
+    $genomicSeq->retrieveFromDB() or die "Can't retrieve NASequence with na_sequence_id '$naSequenceId'\n";
+    utf8::downgrade($genomicSeq->{attributes}->{sequence}, 1);  # keeps substr constant-time
+  }
+
   foreach my $bioperlFeatureTree ($bioperlSeq->get_SeqFeatures()) {
     undef $self->{validationErrors};
+
+    # undefPointerCache empties the db cache after each tree
+    $self->getDb()->addToDbCache($genomicSeq) if $genomicSeq;
 
     # traverse bioperl tree to make gus skeleton (linked to bioperl objects)
     my $NAFeature =
@@ -1065,6 +1075,9 @@ sub processFeatureTrees {
     last if $self->checkTestNum();
 
   }
+
+  # ignored trees skip the cleanup in the loop, which would keep this sequence in memory
+  $self->undefPointerCache();
 }
 
 # make the gus feature tree in skeletal form, ie, with only the parent-child
